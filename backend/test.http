@@ -1,0 +1,628 @@
+### API Base
+@baseUrl = http://localhost:3000/api
+
+# Variáveis
+@accessToken =
+
+###############################################
+# STUDIOS - Cadastro Público
+###############################################
+
+### 1. Criar Estúdio (Cadastro/Onboarding)
+POST {{baseUrl}}/studios
+Content-Type: application/json
+
+{
+  "name": "Pilates Centro",
+  "cnpj": "12345678901234",
+  "plan": "FREE",
+  "equipmentCount": 8,
+  "operatingDays": ["MON", "TUE", "WED", "THU", "FRI"],
+  "ownerName": "Maria Silva",
+  "ownerCpf": "12345678901",
+  "ownerBirthDate": "1985-05-15",
+  "ownerEmail": "maria@pilatescentro.com",
+  "ownerPassword": "senha123456",
+  "ownerPhone": "11999887766"
+}
+
+### 2. Criar segundo estúdio (para testar multi-tenant)
+POST {{baseUrl}}/studios
+Content-Type: application/json
+
+{
+  "name": "Studio Equilíbrio",
+  "cnpj": "98765432109876",
+  "plan": "STARTER",
+  "equipmentCount": 10,
+  "operatingDays": ["MON", "WED", "FRI"],
+  "ownerName": "João Costa",
+  "ownerCpf": "98765432109",
+  "ownerBirthDate": "1990-03-20",
+  "ownerEmail": "joao@equilibrio.com",
+  "ownerPassword": "senhasegura123"
+}
+
+### 3. Teste: CNPJ duplicado (deve retornar erro 409)
+POST {{baseUrl}}/studios
+Content-Type: application/json
+
+{
+  "name": "Outro Nome",
+  "cnpj": "12345678901234",
+  "plan": "FREE",
+  "equipmentCount": 5,
+  "operatingDays": ["MON"],
+  "ownerName": "Teste",
+  "ownerCpf": "11111111111",
+  "ownerBirthDate": "1990-01-01",
+  "ownerEmail": "teste@teste.com",
+  "ownerPassword": "senha123"
+}
+
+### 4. Teste: CPF duplicado (deve retornar erro 409)
+POST {{baseUrl}}/studios
+Content-Type: application/json
+
+{
+  "name": "Studio Novo",
+  "cnpj": "11111111111111",
+  "plan": "FREE",
+  "equipmentCount": 5,
+  "operatingDays": ["MON"],
+  "ownerName": "Teste",
+  "ownerCpf": "12345678901",
+  "ownerBirthDate": "1990-01-01",
+  "ownerEmail": "outro@teste.com",
+  "ownerPassword": "senha123"
+}
+
+###############################################
+# AUTH - Login
+###############################################
+
+### 1. Login (usar após criar estúdio acima)
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "maria@pilatescentro.com",
+  "password": "senha123456",
+  "studioSlug": "pilates-centro"
+}
+
+### 2. Login - Studio Equilíbrio
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "joao@equilibrio.com",
+  "password": "senhasegura123",
+  "studioSlug": "studio-equilibrio"
+}
+
+### 3. Teste: Email errado (deve retornar 401)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "email@errado.com",
+  "password": "senha123456",
+  "studioSlug": "pilates-centro"
+}
+
+### 4. Teste: Senha errada (deve retornar 401)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "maria@pilatescentro.com",
+  "password": "senhaerrada",
+  "studioSlug": "pilates-centro"
+}
+
+### 5. Teste: Studio slug errado (deve retornar 404)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "maria@pilatescentro.com",
+  "password": "senha123456",
+  "studioSlug": "studio-nao-existe"
+}
+
+### 6. Obter perfil do usuário logado (requer token)
+# Após fazer login, copie o accessToken e cole na variável @accessToken acima
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{accessToken}}
+
+###############################################
+# STUDIOS - Endpoints Protegidos (ADMIN)
+###############################################
+
+### 1. GET - Listar dados do estúdio (requer token de ADMIN)
+# Após fazer login como ADMIN, copie o accessToken e cole na variável @accessToken acima
+GET {{baseUrl}}/studios
+Authorization: Bearer {{accessToken}}
+
+### 2. GET - Buscar estúdio por ID (requer token de ADMIN)
+# Substitua {studioId} pelo ID do estúdio retornado no login
+GET {{baseUrl}}/studios/{studioId}
+Authorization: Bearer {{accessToken}}
+
+### 3. PATCH - Atualizar estúdio (requer token de ADMIN)
+# Substitua {studioId} pelo ID do estúdio retornado no login
+PATCH {{baseUrl}}/studios/{studioId}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "equipmentCount": 12,
+  "classDuration": 50,
+  "operatingDays": ["MON", "TUE", "WED", "THU", "FRI", "SAT"]
+}
+
+### 4. DELETE - Desativar estúdio (soft delete - requer token de ADMIN)
+# Substitua {studioId} pelo ID do estúdio retornado no login
+# CUIDADO: Isso desativará o estúdio!
+DELETE {{baseUrl}}/studios/{studioId}
+Authorization: Bearer {{accessToken}}
+
+### 5. Teste: Tentar acessar estúdio de outro tenant (deve retornar 403)
+# Use o token de um estúdio mas tente acessar o ID de outro
+GET {{baseUrl}}/studios/outro-studio-id-aqui
+Authorization: Bearer {{accessToken}}
+
+### 6. Teste: Tentar atualizar estúdio de outro tenant (deve retornar 403)
+PATCH {{baseUrl}}/studios/outro-studio-id-aqui
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Tentando hackear"
+}
+
+###############################################
+# USERS - Endpoints Protegidos (ADMIN/INSTRUCTOR)
+###############################################
+
+### 1. POST - Criar novo usuário INSTRUCTOR (requer token de ADMIN)
+POST {{baseUrl}}/users
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Carlos Silva",
+  "email": "carlos.instrutor@pilatescentro.com",
+  "cpf": "98765432100",
+  "birthDate": "1988-05-15",
+  "phone": "11987654321",
+  "password": "senha123456",
+  "role": "INSTRUCTOR",
+  "instructorLevel": "ADVANCED"
+}
+
+### 2. POST - Criar novo usuário CLIENT (requer token de ADMIN)
+POST {{baseUrl}}/users
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Ana Paula Costa",
+  "email": "ana.cliente@gmail.com",
+  "cpf": "12312312300",
+  "birthDate": "1992-08-20",
+  "phone": "11912312312",
+  "password": "senha123456",
+  "role": "CLIENT"
+}
+
+### 3. GET - Listar todos os usuários (requer token de ADMIN ou INSTRUCTOR)
+GET {{baseUrl}}/users
+Authorization: Bearer {{accessToken}}
+
+### 4. GET - Listar apenas INSTRUCTORs (filtro por role)
+GET {{baseUrl}}/users?role=INSTRUCTOR
+Authorization: Bearer {{accessToken}}
+
+### 5. GET - Listar apenas CLIENTs (filtro por role)
+GET {{baseUrl}}/users?role=CLIENT
+Authorization: Bearer {{accessToken}}
+
+### 6. GET - Buscar usuário por ID (substitua {userId} pelo ID retornado)
+GET {{baseUrl}}/users/{userId}
+Authorization: Bearer {{accessToken}}
+
+### 7. PATCH - Atualizar usuário (requer token de ADMIN)
+PATCH {{baseUrl}}/users/{userId}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Carlos Silva Jr",
+  "phone": "11999999999",
+  "instructorLevel": "INTERMEDIATE"
+}
+
+### 8. DELETE - Desativar usuário (soft delete - requer token de ADMIN)
+DELETE {{baseUrl}}/users/{userId}
+Authorization: Bearer {{accessToken}}
+
+### 9. Teste: Tentar criar ADMIN (deve retornar 400)
+POST {{baseUrl}}/users
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Tentando criar ADMIN",
+  "email": "admin@teste.com",
+  "cpf": "11111111111",
+  "birthDate": "1990-01-01",
+  "phone": "11111111111",
+  "password": "senha123456",
+  "role": "ADMIN"
+}
+
+### 10. Teste: Tentar criar INSTRUCTOR sem instructorLevel (deve retornar 400)
+POST {{baseUrl}}/users
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Instrutor Incompleto",
+  "email": "incompleto@teste.com",
+  "cpf": "22222222222",
+  "birthDate": "1990-01-01",
+  "phone": "11222222222",
+  "password": "senha123456",
+  "role": "INSTRUCTOR"
+}
+
+### 11. Teste: Tentar criar usuário com CPF duplicado (deve retornar 409)
+POST {{baseUrl}}/users
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "CPF Duplicado",
+  "email": "outro@email.com",
+  "cpf": "98765432100",
+  "birthDate": "1990-01-01",
+  "phone": "11333333333",
+  "password": "senha123456",
+  "role": "CLIENT"
+}
+
+###############################################
+# SCHEDULES - Horários Recorrentes (ADMIN/INSTRUCTOR/CLIENT)
+###############################################
+
+### 1. POST - Criar horário (Segunda-feira 09:00-10:00) (requer ADMIN ou INSTRUCTOR)
+# Pegue o instructorId da listagem de usuários do teste anterior
+POST {{baseUrl}}/schedules
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "instructorId": "{instructorId}",
+  "dayOfWeek": 1,
+  "startTime": "09:00",
+  "endTime": "10:00",
+  "maxCapacity": 8
+}
+
+### 2. POST - Criar horário (Quarta-feira 14:00-15:00)
+POST {{baseUrl}}/schedules
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "instructorId": "{instructorId}",
+  "dayOfWeek": 3,
+  "startTime": "14:00",
+  "endTime": "15:00",
+  "maxCapacity": 10
+}
+
+### 3. POST - Criar horário (Sexta-feira 18:00-19:00)
+POST {{baseUrl}}/schedules
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "instructorId": "{instructorId}",
+  "dayOfWeek": 5,
+  "startTime": "18:00",
+  "endTime": "19:00",
+  "maxCapacity": 6
+}
+
+### 4. GET - Listar todos os horários do estúdio
+GET {{baseUrl}}/schedules
+Authorization: Bearer {{accessToken}}
+
+### 5. GET - Filtrar horários por dia da semana (Segunda-feira = 1)
+GET {{baseUrl}}/schedules?dayOfWeek=1
+Authorization: Bearer {{accessToken}}
+
+### 6. GET - Filtrar horários por instrutor
+GET {{baseUrl}}/schedules?instructorId={instructorId}
+Authorization: Bearer {{accessToken}}
+
+### 7. GET - Filtrar apenas horários ativos
+GET {{baseUrl}}/schedules?isActive=true
+Authorization: Bearer {{accessToken}}
+
+### 8. GET - Buscar horário por ID
+GET {{baseUrl}}/schedules/{scheduleId}
+Authorization: Bearer {{accessToken}}
+
+### 9. PATCH - Atualizar horário (alterar capacidade)
+PATCH {{baseUrl}}/schedules/{scheduleId}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "maxCapacity": 12
+}
+
+### 10. PATCH - Atualizar horário (mudar horário)
+PATCH {{baseUrl}}/schedules/{scheduleId}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "startTime": "10:00",
+  "endTime": "11:00"
+}
+
+### 11. DELETE - Desativar horário (requer ADMIN)
+DELETE {{baseUrl}}/schedules/{scheduleId}
+Authorization: Bearer {{accessToken}}
+
+### 12. Teste: Tentar criar horário fora do operatingHours (deve retornar 400)
+POST {{baseUrl}}/schedules
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "instructorId": "{instructorId}",
+  "dayOfWeek": 1,
+  "startTime": "06:00",
+  "endTime": "07:00",
+  "maxCapacity": 8
+}
+
+### 13. Teste: Tentar criar horário com endTime < startTime (deve retornar 400)
+POST {{baseUrl}}/schedules
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "instructorId": "{instructorId}",
+  "dayOfWeek": 1,
+  "startTime": "15:00",
+  "endTime": "14:00",
+  "maxCapacity": 8
+}
+
+### 14. Teste: Tentar criar horário conflitante (mesmo instrutor, mesmo horário) (deve retornar 409)
+POST {{baseUrl}}/schedules
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "instructorId": "{instructorId}",
+  "dayOfWeek": 1,
+  "startTime": "09:30",
+  "endTime": "10:30",
+  "maxCapacity": 8
+}
+
+### 15. Teste: Tentar criar horário em dia que estúdio não opera (deve retornar 400)
+POST {{baseUrl}}/schedules
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "instructorId": "{instructorId}",
+  "dayOfWeek": 0,
+  "startTime": "09:00",
+  "endTime": "10:00",
+  "maxCapacity": 8
+}
+
+### 16. Teste: Tentar criar horário com maxCapacity > equipmentCount (deve retornar 400)
+POST {{baseUrl}}/schedules
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "instructorId": "{instructorId}",
+  "dayOfWeek": 1,
+  "startTime": "11:00",
+  "endTime": "12:00",
+  "maxCapacity": 999
+}
+
+###############################################
+# BOOKINGS (Reservas)
+###############################################
+
+### 1. ✅ Criar reserva como CLIENT (João) - Segunda-feira 2025-11-04
+# João tem plano ativo (3x por semana)
+POST {{baseUrl}}/bookings
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "scheduleId": "{scheduleId-Mon-9am}",
+  "date": "2025-11-04",
+  "bookingType": "REGULAR"
+}
+
+### 2. ✅ Criar reserva como ADMIN para um aluno específico
+POST {{baseUrl}}/bookings
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "scheduleId": "{scheduleId-Wed-10am}",
+  "studentId": "{studentId-Paula}",
+  "date": "2025-11-06",
+  "bookingType": "REGULAR"
+}
+
+### 3. ✅ Listar todas as reservas (ADMIN vê todas)
+GET {{baseUrl}}/bookings
+Authorization: Bearer {{accessToken}}
+
+### 4. ✅ Listar reservas filtradas por aluno
+GET {{baseUrl}}/bookings?studentId={studentId-Joao}
+Authorization: Bearer {{accessToken}}
+
+### 5. ✅ Listar reservas filtradas por data
+GET {{baseUrl}}/bookings?date=2025-10-28
+Authorization: Bearer {{accessToken}}
+
+### 6. ✅ Listar reservas filtradas por schedule
+GET {{baseUrl}}/bookings?scheduleId={scheduleId}
+Authorization: Bearer {{accessToken}}
+
+### 7. ✅ Listar reservas filtradas por status
+GET {{baseUrl}}/bookings?status=CONFIRMED
+Authorization: Bearer {{accessToken}}
+
+### 8. ✅ Buscar uma reserva por ID
+GET {{baseUrl}}/bookings/{bookingId}
+Authorization: Bearer {{accessToken}}
+
+### 9. ✅ Marcar presença em uma reserva (INSTRUCTOR/ADMIN)
+PATCH {{baseUrl}}/bookings/{bookingId}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "attended": true
+}
+
+### 10. ✅ Cancelar uma reserva
+PATCH {{baseUrl}}/bookings/{bookingId}/cancel
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "cancellationReason": "Imprevisto pessoal"
+}
+
+### 11. ✅ Atualizar status de uma reserva (ADMIN)
+PATCH {{baseUrl}}/bookings/{bookingId}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "status": "NO_SHOW"
+}
+
+### 12. ✅ Deletar uma reserva (apenas ADMIN)
+DELETE {{baseUrl}}/bookings/{bookingId}
+Authorization: Bearer {{accessToken}}
+
+### 13. ❌ Teste: Criar reserva sem plano ativo (deve retornar 400)
+POST {{baseUrl}}/bookings
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "scheduleId": "{scheduleId}",
+  "studentId": "{studentId-sem-plano}",
+  "date": "2025-11-04",
+  "bookingType": "REGULAR"
+}
+
+### 14. ❌ Teste: Criar reserva para data passada (deve retornar 400)
+POST {{baseUrl}}/bookings
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "scheduleId": "{scheduleId}",
+  "date": "2025-01-01",
+  "bookingType": "REGULAR"
+}
+
+### 15. ❌ Teste: Criar reserva quando capacidade está esgotada (deve retornar 409)
+# Criar 8 reservas primeiro para esgotar capacidade
+POST {{baseUrl}}/bookings
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "scheduleId": "{scheduleId-capacidade-8}",
+  "date": "2025-11-04",
+  "bookingType": "REGULAR"
+}
+
+### 16. ❌ Teste: Criar reserva excedendo limite semanal (deve retornar 409)
+# João tem limite de 3x por semana, tentar criar 4ª reserva na mesma semana
+POST {{baseUrl}}/bookings
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "scheduleId": "{scheduleId}",
+  "date": "2025-11-05",
+  "bookingType": "REGULAR"
+}
+
+### 17. ❌ Teste: Criar reserva com conflito de horário (deve retornar 409)
+# Criar duas reservas para o mesmo aluno no mesmo dia/horário
+POST {{baseUrl}}/bookings
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "scheduleId": "{scheduleId-conflito}",
+  "date": "2025-11-04",
+  "bookingType": "REGULAR"
+}
+
+### 18. ❌ Teste: Data não corresponde ao dayOfWeek do schedule (deve retornar 400)
+# Se schedule é segunda (1), tentar reservar para terça (2025-11-05)
+POST {{baseUrl}}/bookings
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "scheduleId": "{scheduleId-segunda}",
+  "date": "2025-11-05",
+  "bookingType": "REGULAR"
+}
+
+### 19. ❌ Teste: Cancelar reserva após prazo (deve retornar 400)
+# Tentar cancelar reserva 1 hora antes da aula (prazo é 2 horas)
+PATCH {{baseUrl}}/bookings/{bookingId-hoje}}/cancel
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "cancellationReason": "Tentando cancelar fora do prazo"
+}
+
+### 20. ❌ Teste: CLIENT tentando marcar presença (deve retornar 403 ou erro)
+# Fazer login como CLIENT e tentar marcar presença
+PATCH {{baseUrl}}/bookings/{bookingId}
+Authorization: Bearer {{accessToken-client}}
+Content-Type: application/json
+
+{
+  "attended": true
+}
+
+###############################################
+# HEALTH CHECK
+###############################################
+
+### Health check
+GET http://localhost:3000/api

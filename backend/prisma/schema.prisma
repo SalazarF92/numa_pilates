@@ -1,0 +1,329 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== ENUMS ====================
+
+enum StudioPlan {
+  FREE
+  STARTER
+  PREMIUM
+}
+
+enum UserRole {
+  ADMIN
+  INSTRUCTOR
+  CLIENT
+}
+
+enum InstructorLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum BookingType {
+  REGULAR
+  MAKEUP
+}
+
+enum BookingStatus {
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+enum NotificationType {
+  BOOKING_CREATED
+  BOOKING_CANCELLED
+  SLOT_AVAILABLE
+  REMINDER
+  ANNOUNCEMENT
+}
+
+// ==================== STUDIO ====================
+
+model Studio {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Informações básicas
+  name           String
+  slug           String  @unique
+  cnpj           String  @unique
+  ownerName      String  @map("owner_name")
+  ownerCpf       String  @map("owner_cpf")
+  ownerBirthDate DateTime @map("owner_birth_date") @db.Date
+
+  // Plano
+  plan          StudioPlan @default(FREE)
+  maxStudents   Int        @default(20) @map("max_students")
+  trialEndsAt   DateTime?  @map("trial_ends_at")
+  isActive      Boolean    @default(true) @map("is_active")
+
+  // Configuração operacional
+  operatingDays  String[]   @map("operating_days") // ["MON", "TUE", ...]
+  operatingHours Json       @map("operating_hours") // {start: "08:00", end: "20:00"}
+  equipmentCount Int        @default(8) @map("equipment_count")
+  classDuration  Int        @default(60) @map("class_duration") // minutos
+
+  // Relacionamentos
+  users         User[]
+  schedules     Schedule[]
+  bookings      Booking[]
+  makeupCredits MakeupCredit[]
+  theme         Theme?
+  notifications Notification[]
+
+  @@index([slug])
+  @@index([cnpj])
+  @@index([isActive])
+  @@map("studios")
+}
+
+// ==================== USER ====================
+
+model User {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  studioId String @map("studio_id")
+  studio   Studio @relation(fields: [studioId], references: [id], onDelete: Cascade)
+
+  // Dados pessoais
+  name      String
+  email     String
+  cpf       String    @unique
+  birthDate DateTime  @map("birth_date") @db.Date
+  phone     String?
+
+  // Auth
+  passwordHash String   @map("password_hash")
+  role         UserRole @default(CLIENT)
+
+  // Específico de INSTRUCTOR
+  instructorLevel    InstructorLevel? @map("instructor_level")
+  instructorCapacity Int?             @map("instructor_capacity")
+
+  // Push token para notificações
+  expoPushToken String? @map("expo_push_token")
+
+  // Status
+  isActive         Boolean   @default(true) @map("is_active")
+  invitedAt        DateTime? @map("invited_at")
+  acceptedInviteAt DateTime? @map("accepted_invite_at")
+
+  // Relacionamentos
+  schedules       Schedule[]
+  bookings        Booking[]
+  studentPlans    StudentPlan[]
+  makeupCredits   MakeupCredit[]
+  attendedBookings Booking[] @relation("AttendanceMarker")
+  notifications   Notification[]
+
+  @@unique([studioId, email])
+  @@index([studioId, role, isActive])
+  @@index([cpf])
+  @@map("users")
+}
+
+// ==================== STUDENT PLAN ====================
+
+model StudentPlan {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  studentId String @map("student_id")
+  student   User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  classesPerWeek        Int @default(3) @map("classes_per_week")
+  makeupCreditsPerMonth Int @default(3) @map("makeup_credits_per_month")
+
+  startDate DateTime  @map("start_date") @db.Date
+  endDate   DateTime? @map("end_date") @db.Date
+  isActive  Boolean   @default(true) @map("is_active")
+
+  // Relacionamentos
+  recurringSchedules RecurringSchedule[]
+
+  @@index([studentId, isActive])
+  @@map("student_plans")
+}
+
+// ==================== RECURRING SCHEDULE ====================
+
+model RecurringSchedule {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now()) @map("created_at")
+
+  studentPlanId String      @map("student_plan_id")
+  studentPlan   StudentPlan @relation(fields: [studentPlanId], references: [id], onDelete: Cascade)
+
+  scheduleId String   @map("schedule_id")
+  schedule   Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  isActive Boolean @default(true) @map("is_active")
+
+  // Relacionamentos
+  bookings Booking[]
+
+  @@unique([studentPlanId, scheduleId])
+  @@index([studentPlanId, isActive])
+  @@index([scheduleId])
+  @@map("recurring_schedules")
+}
+
+// ==================== SCHEDULE ====================
+
+model Schedule {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  studioId String @map("studio_id")
+  studio   Studio @relation(fields: [studioId], references: [id], onDelete: Cascade)
+
+  instructorId String @map("instructor_id")
+  instructor   User   @relation(fields: [instructorId], references: [id], onDelete: Cascade)
+
+  dayOfWeek   Int     @map("day_of_week") // 0=dom, 1=seg, ..., 6=sab
+  startTime   String  @map("start_time") // "09:00"
+  endTime     String  @map("end_time") // "10:00"
+  maxCapacity Int     @default(8) @map("max_capacity")
+  isActive    Boolean @default(true) @map("is_active")
+
+  // Relacionamentos
+  bookings           Booking[]
+  recurringSchedules RecurringSchedule[]
+
+  @@index([studioId, dayOfWeek, isActive])
+  @@index([instructorId])
+  @@map("schedules")
+}
+
+// ==================== BOOKING ====================
+
+model Booking {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  studioId String @map("studio_id")
+  studio   Studio @relation(fields: [studioId], references: [id], onDelete: Cascade)
+
+  scheduleId String   @map("schedule_id")
+  schedule   Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  studentId String @map("student_id")
+  student   User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  bookingType BookingType   @default(REGULAR) @map("booking_type")
+  status      BookingStatus @default(CONFIRMED)
+
+  // Recorrência
+  isRecurring         Boolean  @default(false) @map("is_recurring")
+  recurringScheduleId String?  @map("recurring_schedule_id")
+  recurringSchedule   RecurringSchedule? @relation(fields: [recurringScheduleId], references: [id])
+
+  date           DateTime  @db.Date
+  canCancelUntil DateTime  @map("can_cancel_until")
+  cancelledAt    DateTime? @map("cancelled_at")
+  cancellationReason String? @map("cancellation_reason") @db.Text
+
+  attended   Boolean?  @default(false)
+  attendedAt DateTime? @map("attended_at")
+  markedBy   String?   @map("marked_by")
+  markedByUser User?   @relation("AttendanceMarker", fields: [markedBy], references: [id])
+
+  @@index([studioId, date, status])
+  @@index([studentId, date])
+  @@index([scheduleId, date, status])
+  @@index([recurringScheduleId])
+  @@map("bookings")
+}
+
+// ==================== MAKEUP CREDIT ====================
+
+model MakeupCredit {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  studioId String @map("studio_id")
+  studio   Studio @relation(fields: [studioId], references: [id], onDelete: Cascade)
+
+  studentId String @map("student_id")
+  student   User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  creditsAvailable Int @default(0) @map("credits_available")
+  creditsUsed      Int @default(0) @map("credits_used")
+
+  monthYear String   @map("month_year") // "2025-10"
+  expiresAt DateTime @map("expires_at") @db.Date
+
+  @@unique([studentId, monthYear])
+  @@index([studioId, monthYear])
+  @@map("makeup_credits")
+}
+
+// ==================== THEME ====================
+
+model Theme {
+  id        String   @id @default(uuid())
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  studioId String @unique @map("studio_id")
+  studio   Studio @relation(fields: [studioId], references: [id], onDelete: Cascade)
+
+  logoUrl        String? @map("logo_url")
+  primaryColor   String  @default("#3B82F6") @map("primary_color")
+  secondaryColor String  @default("#10B981") @map("secondary_color")
+  accentColor    String  @default("#F59E0B") @map("accent_color")
+
+  headingFont String  @default("Inter") @map("heading_font")
+  bodyFont    String  @default("Inter") @map("body_font")
+  fontUrl     String? @map("font_url")
+
+  @@map("themes")
+}
+
+// ==================== NOTIFICATION ====================
+
+model Notification {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now()) @map("created_at")
+
+  studioId String @map("studio_id")
+  studio   Studio @relation(fields: [studioId], references: [id], onDelete: Cascade)
+
+  userId String @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Conteúdo
+  type    NotificationType
+  title   String
+  message String           @db.Text
+
+  // Dados adicionais (json)
+  metadata Json?
+
+  // Status
+  read   Boolean   @default(false)
+  readAt DateTime? @map("read_at")
+
+  @@index([userId, read, createdAt])
+  @@index([studioId, createdAt])
+  @@map("notifications")
+}
